@@ -1,0 +1,436 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --header-h: 48px;
+  --c-high:   #2e7d32;
+  --c-mid:    #e65100;
+  --c-low:    #c62828;
+  --c-brand:  #1a1a2e;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #f4f5f7;
+  color: #1a1a1a;
+}
+
+/* ── Header ─────────────────────────────────────────── */
+
+header {
+  height: var(--header-h);
+  background: var(--c-brand);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 12px;
+  flex-shrink: 0;
+  z-index: 1000;
+}
+
+header h1 { font-size: 1rem; font-weight: 600; flex: 1; }
+
+#apt-count {
+  font-size: 0.75rem;
+  background: rgba(255,255,255,.15);
+  padding: 3px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+/* ── Layout ─────────────────────────────────────────── */
+
+#app {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+#map {
+  width: 65%;
+  height: 100%;
+}
+
+#panel {
+  width: 35%;
+  height: 100%;
+  overflow-y: auto;
+  background: #fff;
+  border-left: 1px solid #e0e0e0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Placeholder ────────────────────────────────────── */
+
+#panel-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.placeholder-inner {
+  text-align: center;
+  color: #aaa;
+  padding: 24px;
+}
+
+.placeholder-inner p { margin-top: 12px; font-size: 0.9rem; line-height: 1.5; }
+
+.hidden { display: none !important; }
+
+/* ── Gallery ────────────────────────────────────────── */
+
+.gallery {
+  position: relative;
+  background: #111;
+  height: 220px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.gallery img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity .25s;
+  pointer-events: none;
+}
+
+.gallery img.active { opacity: 1; }
+
+.gallery-no-photo {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #666;
+  font-size: 0.875rem;
+}
+
+.gal-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(0,0,0,.45);
+  color: #fff;
+  border: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .15s;
+}
+.gal-btn:hover { background: rgba(0,0,0,.75); }
+.gal-btn.prev { left: 8px; }
+.gal-btn.next { right: 8px; }
+
+.gal-counter {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  background: rgba(0,0,0,.5);
+  color: #fff;
+  font-size: 0.7rem;
+  padding: 2px 7px;
+  border-radius: 10px;
+  z-index: 2;
+}
+
+/* ── Panel content ──────────────────────────────────── */
+
+.info { padding: 16px 16px 0; }
+
+.apt-name    { font-size: 1.15rem; font-weight: 700; }
+.apt-bairro  { color: #666; font-size: 0.82rem; margin-top: 2px; }
+.apt-address { color: #555; font-size: 0.82rem; margin-top: 3px; }
+
+/* Badges */
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.badge-high     { background: #e6f4ea; color: #1b5e20; }
+.badge-mid      { background: #fff3e0; color: #bf360c; }
+.badge-low      { background: #fce4ec; color: #880e4f; }
+.badge-furnished{ background: #e3f2fd; color: #0d47a1; }
+.badge-score-green  { background: #e6f4ea; color: #1b5e20; }
+.badge-score-yellow { background: #fff9c4; color: #f57f17; }
+.badge-score-red    { background: #fce4ec; color: #b71c1c; }
+
+/* Price block */
+.price-block {
+  background: #f7f8fa;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+
+.price-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.845rem;
+  color: #555;
+  margin-bottom: 4px;
+}
+
+.price-total {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 1rem;
+  color: #1a1a1a;
+  border-top: 1px solid #e0e0e0;
+  padding-top: 8px;
+  margin-top: 4px;
+}
+
+/* Details grid */
+.details-grid {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.detail-chip {
+  background: #f0f1f3;
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  color: #333;
+  white-space: nowrap;
+}
+
+/* Pros / Cons */
+.pros-cons-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.pros-cons-grid.single { grid-template-columns: 1fr; }
+
+.pros-block h4,
+.cons-block h4 {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  margin-bottom: 5px;
+}
+
+.pros-block h4 { color: #388e3c; }
+.cons-block h4 { color: #d32f2f; }
+
+.pros-block ul,
+.cons-block ul { list-style: none; }
+
+.pros-block li,
+.cons-block li { font-size: 0.83rem; padding: 2px 0; line-height: 1.4; }
+
+.pros-block li::before { content: "✓ "; color: #388e3c; font-weight: 700; }
+.cons-block li::before { content: "✗ "; color: #d32f2f; font-weight: 700; }
+
+/* Notes */
+.notes {
+  font-style: italic;
+  font-size: 0.845rem;
+  color: #555;
+  background: #fffde7;
+  border-left: 3px solid #fbc02d;
+  padding: 8px 12px;
+  border-radius: 0 6px 6px 0;
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+
+/* ── Proximity section ──────────────────────────────── */
+
+.prox-section { padding: 0 16px 20px; }
+
+.divider {
+  height: 1px;
+  background: #eeeff1;
+  margin: 14px 0;
+}
+
+#btn-prox {
+  width: 100%;
+  padding: 10px 16px;
+  background: var(--c-brand);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background .15s, opacity .15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+#btn-prox:hover:not(:disabled) { background: #2d2d4e; }
+#btn-prox:disabled { opacity: .6; cursor: not-allowed; }
+
+.prox-results { margin-top: 14px; }
+
+.prox-section-title {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: #999;
+  margin: 14px 0 6px;
+  font-weight: 600;
+}
+
+.route-card {
+  background: #f0f6ff;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.route-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.855rem;
+}
+
+.route-label { color: #333; }
+.route-value { font-weight: 600; color: #1a237e; font-size: 0.82rem; }
+
+.poi-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.845rem;
+  padding: 5px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+.poi-item:last-child { border-bottom: none; }
+.poi-name { flex: 1; margin-right: 8px; }
+.poi-dist { color: #888; font-size: 0.78rem; white-space: nowrap; }
+
+.prox-empty  { color: #aaa; font-size: 0.83rem; font-style: italic; padding: 4px 0; }
+.prox-loading{ color: #888; font-size: 0.85rem; padding: 6px 0; }
+.prox-error  { color: #c62828; font-size: 0.85rem; padding: 6px 0; }
+
+/* ── Leaflet marker overrides ───────────────────────── */
+
+.apt-pin {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  user-select: none;
+}
+.apt-pin.high { background: var(--c-high); }
+.apt-pin.mid  { background: var(--c-mid); }
+.apt-pin.low  { background: var(--c-low); }
+
+.utfpr-pin {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--c-brand);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 10px rgba(0,0,0,.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+}
+
+/* ── Leaflet tooltip override ───────────────────────── */
+
+.leaflet-tooltip.tt-apt {
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 3px 14px rgba(0,0,0,.22);
+  background: #fff;
+  max-width: 190px;
+  pointer-events: none;
+}
+.leaflet-tooltip.tt-apt::before { display: none; }
+
+.tt-apt-img {
+  width: 190px;
+  height: 95px;
+  object-fit: cover;
+  display: block;
+}
+.tt-apt-img-placeholder {
+  width: 190px;
+  height: 55px;
+  background: #f0f0f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ccc;
+  font-size: 1.5rem;
+}
+.tt-apt-body  { padding: 7px 10px 9px; }
+.tt-apt-name  { font-weight: 700; font-size: 0.82rem; color: #1a1a1a; }
+.tt-apt-price { color: #555; font-size: 0.77rem; margin-top: 2px; }
+
+/* ── Mobile ─────────────────────────────────────────── */
+
+@media (max-width: 768px) {
+  #app {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  #map {
+    width: 100%;
+    height: 50vh;
+    flex-shrink: 0;
+  }
+
+  #panel {
+    width: 100%;
+    height: auto;
+    min-height: 50vh;
+    border-left: none;
+    border-top: 1px solid #e0e0e0;
+    overflow-y: visible;
+  }
+}
