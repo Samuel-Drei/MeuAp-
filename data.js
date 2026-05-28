@@ -13,11 +13,11 @@ const APARTMENTS = [
     parking: null,
     furnished: true,
     photos: [
-      "apartments/004/1.jpg",
-      "apartments/004/2.jpg",
-      "apartments/004/3.jpg",
-      "apartments/004/4.jpg",
-      "apartments/004/5.jpg"
+      "apartaments/04/01.avif",
+      "apartaments/04/02.avif",
+      "apartaments/04/32b00e_c0c2cced41ab4dcda84e06c937ead7d4~mv2.avif",
+      "apartaments/04/32b00e_c52960f775ec488787bfca7f61ece85b~mv2.avif",
+      "apartaments/04/32b00e_d7767ad271874a12a7f6d5de6d2b82eb~mv2.avif"
     ],
     pros: [
       "Mobiliado com eletrodomésticos",
@@ -44,10 +44,10 @@ const APARTMENTS = [
     parking: null,
     furnished: true,
     photos: [
-      "apartments/005/1.jpg",
-      "apartments/005/2.jpg",
-      "apartments/005/3.jpg",
-      "apartments/005/4.jpg"
+      "apartaments/05/01.webp",
+      "apartaments/05/02.webp",
+      "apartaments/05/03.webp",
+      "apartaments/05/04.png"
     ],
     pros: [
       "Totalmente mobiliado (smart TV, cama casal, sofá cama, AC)",
@@ -78,10 +78,10 @@ const APARTMENTS = [
     parking: null,
     furnished: true,
     photos: [
-      "apartments/006/1.jpg",
-      "apartments/006/2.jpg",
-      "apartments/006/3.jpg",
-      "apartments/006/4.jpg"
+      "apartaments/06/01.webp",
+      "apartaments/06/02.webp",
+      "apartaments/06/03.webp",
+      "apartaments/06/04.webp"
     ],
     pros: [
       "100 metros da UTFPR — a pé",

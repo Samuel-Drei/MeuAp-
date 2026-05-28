@@ -4,7 +4,10 @@
 
 let map;
 let galIdx = 0;
-let proxLayers = [];   // markers + polylines added by "Carregar proximidades"
+let proxLayers = [];        // markers + polylines added by "Carregar proximidades"
+let utfprPoiLayers = [];    // permanent POI markers near UTFPR
+let utfprPoisLoaded = false;
+let utfprPoisVisible = false;
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 
@@ -13,6 +16,8 @@ document.addEventListener('DOMContentLoaded', () => {
   updateAptCount();
   APARTMENTS.forEach(addAptMarker);
   addUTFPRMarker();
+  addUTFPRPoiControl();
+  initLightboxListeners();
 });
 
 // ── Map setup ─────────────────────────────────────────────────────────────────
@@ -189,6 +194,12 @@ function initGallery() {
   const next = document.querySelector('#gallery .next');
   if (prev) prev.addEventListener('click', galPrev);
   if (next) next.addEventListener('click', galNext);
+
+  // click on active image opens lightbox
+  document.querySelectorAll('#gallery img').forEach((img, i) => {
+    img.style.cursor = 'zoom-in';
+    img.addEventListener('click', () => openLightbox(i));
+  });
 }
 
 function galPrev() {
@@ -212,6 +223,53 @@ function galNext() {
 function setGalCounter(total) {
   const el = document.getElementById('gal-counter');
   if (el) el.textContent = `${galIdx + 1} / ${total}`;
+}
+
+// ── Lightbox ──────────────────────────────────────────────────────────────────
+
+let lbIdx = 0;
+let lbSrcs = [];
+
+function openLightbox(idx) {
+  const imgs = [...document.querySelectorAll('#gallery img')];
+  lbSrcs = imgs.map(img => img.src);
+  lbIdx = idx;
+  renderLightbox();
+  document.getElementById('lightbox').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeLightbox() {
+  document.getElementById('lightbox').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function renderLightbox() {
+  document.getElementById('lightbox-img').src = lbSrcs[lbIdx];
+  document.getElementById('lightbox-counter').textContent =
+    lbSrcs.length > 1 ? `${lbIdx + 1} / ${lbSrcs.length}` : '';
+}
+
+function initLightboxListeners() {
+  document.getElementById('lightbox').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeLightbox();
+  });
+  document.querySelector('.lightbox-close').addEventListener('click', closeLightbox);
+  document.querySelector('.lightbox-prev').addEventListener('click', () => {
+    lbIdx = (lbIdx - 1 + lbSrcs.length) % lbSrcs.length;
+    renderLightbox();
+  });
+  document.querySelector('.lightbox-next').addEventListener('click', () => {
+    lbIdx = (lbIdx + 1) % lbSrcs.length;
+    renderLightbox();
+  });
+  document.addEventListener('keydown', e => {
+    const lb = document.getElementById('lightbox');
+    if (lb.classList.contains('hidden')) return;
+    if (e.key === 'Escape')      closeLightbox();
+    if (e.key === 'ArrowLeft')  { lbIdx = (lbIdx - 1 + lbSrcs.length) % lbSrcs.length; renderLightbox(); }
+    if (e.key === 'ArrowRight') { lbIdx = (lbIdx + 1) % lbSrcs.length; renderLightbox(); }
+  });
 }
 
 // ── Proximity loader ──────────────────────────────────────────────────────────
@@ -312,6 +370,78 @@ function poiRow(poi, emoji) {
       <span class="poi-dist">${distStr}</span>
     </div>
   `;
+}
+
+// ── UTFPR nearby POIs (toggle control) ───────────────────────────────────────
+
+function addUTFPRPoiControl() {
+  const ctrl = L.control({ position: 'topleft' });
+  ctrl.onAdd = () => {
+    const btn = L.DomUtil.create('button', 'utfpr-poi-toggle');
+    btn.innerHTML = '🏪 Pontos próximos';
+    btn.title = 'Mostrar farmácias e mercados próximos à UTFPR';
+    L.DomEvent.on(btn, 'click', L.DomEvent.stopPropagation);
+    L.DomEvent.on(btn, 'click', () => toggleUTFPRPOIs(btn));
+    return btn;
+  };
+  ctrl.addTo(map);
+}
+
+async function toggleUTFPRPOIs(btn) {
+  if (utfprPoisVisible) {
+    utfprPoiLayers.forEach(l => map.removeLayer(l));
+    utfprPoisVisible = false;
+    btn.classList.remove('active');
+    return;
+  }
+
+  if (utfprPoisLoaded) {
+    utfprPoiLayers.forEach(l => l.addTo(map));
+    utfprPoisVisible = true;
+    btn.classList.add('active');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Carregando…';
+
+  try {
+    const [pharmData, mktData] = await Promise.all([
+      fetchPOI(UTFPR.lat, UTFPR.lng, [['amenity', 'pharmacy']], 2000),
+      fetchPOI(UTFPR.lat, UTFPR.lng, [['shop', 'supermarket'], ['shop', 'convenience']], 2000),
+    ]);
+
+    const pharmacies   = topPOIs(pharmData,  UTFPR.lat, UTFPR.lng, 8);
+    const supermarkets = topPOIs(mktData,    UTFPR.lat, UTFPR.lng, 8);
+
+    pharmacies.forEach(p => {
+      utfprPoiLayers.push(addStaticPOIMarker(p, '#7b1fa2', '#ba68c8', '💊'));
+    });
+    supermarkets.forEach(p => {
+      utfprPoiLayers.push(addStaticPOIMarker(p, '#e65100', '#ff9800', '🛒'));
+    });
+
+    utfprPoisLoaded  = true;
+    utfprPoisVisible = true;
+    btn.classList.add('active');
+  } catch (err) {
+    console.error(err);
+    btn.innerHTML = '⚠️ Erro — tentar novamente';
+    btn.disabled = false;
+    return;
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '🏪 Pontos próximos';
+}
+
+function addStaticPOIMarker(poi, strokeColor, fillColor, emoji) {
+  return L.circleMarker([poi.lat, poi.lng], {
+    radius: 9, color: strokeColor, fillColor, fillOpacity: 0.9, weight: 2,
+  }).addTo(map).bindTooltip(`${emoji} <strong>${poi.name}</strong>`, {
+    direction: 'top',
+    offset: [0, -10],
+  });
 }
 
 // ── API helpers ───────────────────────────────────────────────────────────────
