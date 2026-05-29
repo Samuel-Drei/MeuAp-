@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
   addMapLegend();
   initLightboxListeners();
   initHeaderNav();
+  initMobile();
 });
 
 // ── Map setup ─────────────────────────────────────────────────────────────────
@@ -186,7 +187,7 @@ function openPanel(apt) {
   document.getElementById('btn-prox').addEventListener('click', () => loadProximities(apt));
 
   if (window.innerWidth <= 768) {
-    document.getElementById('panel').scrollIntoView({ behavior: 'smooth' });
+    panelOpen();
   }
 }
 
@@ -332,6 +333,64 @@ function buildPanelHTML(apt) {
   `;
 }
 
+// ── Mobile bottom sheet ───────────────────────────────────────────────────────
+
+function initMobile() {
+  if (window.innerWidth > 768) return;
+  initPanelDrag();
+}
+
+function panelOpen() {
+  const panel = document.getElementById('panel');
+  panel.classList.add('panel-open');
+  document.getElementById('map-hint')?.classList.add('hidden');
+}
+
+function panelClose() {
+  const panel = document.getElementById('panel');
+  panel.classList.remove('panel-open');
+  panel.scrollTop = 0;
+  document.getElementById('map-hint')?.classList.remove('hidden');
+
+  // Deselect pin
+  Object.values(markers).forEach(m =>
+    m._icon?.querySelector('.apt-pin')?.classList.remove('selected')
+  );
+  currentAptIdx = -1;
+  updateHeaderNav();
+}
+
+function initPanelDrag() {
+  const handle = document.getElementById('panel-drag-handle');
+  const panel  = document.getElementById('panel');
+  if (!handle || !panel) return;
+
+  let startY    = 0;
+  let dragging  = false;
+
+  handle.addEventListener('touchstart', e => {
+    startY   = e.touches[0].clientY;
+    dragging = true;
+    panel.style.transition = 'none';
+  }, { passive: true });
+
+  handle.addEventListener('touchmove', e => {
+    if (!dragging) return;
+    const dy = Math.max(0, e.touches[0].clientY - startY);
+    panel.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+
+  handle.addEventListener('touchend', e => {
+    if (!dragging) return;
+    dragging = false;
+    panel.style.transition = '';
+    panel.style.transform  = '';
+    const dy = e.changedTouches[0].clientY - startY;
+    if (dy > 90) panelClose();
+    else panelOpen();
+  });
+}
+
 // ── Gallery ───────────────────────────────────────────────────────────────────
 
 function initGallery() {
@@ -349,6 +408,19 @@ function initGallery() {
     img.style.cursor = 'zoom-in';
     img.addEventListener('click', () => openLightbox(i));
   });
+
+  // Swipe na galeria (mobile)
+  let galTouchX = 0;
+  const gal = document.getElementById('gallery');
+  if (gal) {
+    gal.addEventListener('touchstart', e => {
+      galTouchX = e.touches[0].clientX;
+    }, { passive: true });
+    gal.addEventListener('touchend', e => {
+      const dx = e.changedTouches[0].clientX - galTouchX;
+      if (Math.abs(dx) > 45) dx < 0 ? galNext() : galPrev();
+    }, { passive: true });
+  }
 }
 
 function galPrev() {
