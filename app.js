@@ -29,6 +29,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ── Map setup ─────────────────────────────────────────────────────────────────
 
+let legendEl = null;
+
 function initMap() {
   map = L.map('map', { zoomControl: true }).setView([UTFPR.lat, UTFPR.lng], 14);
 
@@ -41,14 +43,14 @@ function initMap() {
 function addMapLegend() {
   const ctrl = L.control({ position: 'bottomleft' });
   ctrl.onAdd = () => {
-    const div = L.DomUtil.create('div', 'map-legend');
-    div.innerHTML = `
+    legendEl = L.DomUtil.create('div', 'map-legend');
+    legendEl.innerHTML = `
       <div class="legend-item"><span class="legend-utfpr">🎓</span> UTFPR (centro)</div>
       <div class="legend-item"><span class="legend-utfpr" style="font-size:.9rem">🚪</span> Entrada UTFPR</div>
       <div class="legend-item"><span class="legend-dot pharm"></span> Farmácia</div>
       <div class="legend-item"><span class="legend-dot mkt"></span> Mercado</div>
     `;
-    return div;
+    return legendEl;
   };
   ctrl.addTo(map);
 }
@@ -140,8 +142,12 @@ function addAptMarker(apt) {
 
   // hover tooltip
   const total = calcTotal(apt);
-  const imgHTML = apt.photos && apt.photos.length
-    ? `<img class="tt-apt-img" src="${apt.photos[0]}" alt="" onerror="this.outerHTML='<div class=tt-apt-img-placeholder>🏠</div>'" />`
+  const hasPhoto = apt.photos && apt.photos.length;
+  const imgHTML = hasPhoto
+    ? `<div class="tt-apt-img-wrap">
+         <img class="tt-apt-img" src="${apt.photos[0]}" alt="" onerror="this.parentElement.innerHTML='<div class=tt-apt-img-placeholder>🏠</div>'" />
+         <div class="tt-tap-hint">👆 Toque para ver</div>
+       </div>`
     : `<div class="tt-apt-img-placeholder">🏠</div>`;
 
   marker.bindTooltip(`
@@ -156,6 +162,13 @@ function addAptMarker(apt) {
     direction: 'top',
     offset: [0, -20],
     className: 'tt-apt',
+    interactive: true,
+  });
+
+  // Toque na foto do tooltip → abre painel diretamente
+  marker.on('tooltipopen', e => {
+    const el = e.tooltip.getElement();
+    if (el) L.DomEvent.on(el, 'click', () => openPanel(apt));
   });
 
   marker.on('click', () => openPanel(apt));
@@ -344,6 +357,7 @@ function panelOpen() {
   const panel = document.getElementById('panel');
   panel.classList.add('panel-open');
   document.getElementById('map-hint')?.classList.add('hidden');
+  legendEl?.classList.add('hidden');
 }
 
 function panelClose() {
@@ -351,6 +365,7 @@ function panelClose() {
   panel.classList.remove('panel-open');
   panel.scrollTop = 0;
   document.getElementById('map-hint')?.classList.remove('hidden');
+  legendEl?.classList.remove('hidden');
 
   // Deselect pin
   Object.values(markers).forEach(m =>
@@ -361,12 +376,18 @@ function panelClose() {
 }
 
 function initPanelDrag() {
-  const handle = document.getElementById('panel-drag-handle');
-  const panel  = document.getElementById('panel');
+  const handle   = document.getElementById('panel-drag-handle');
+  const closeBtn = document.getElementById('panel-close-btn');
+  const panel    = document.getElementById('panel');
   if (!handle || !panel) return;
 
-  let startY    = 0;
-  let dragging  = false;
+  closeBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    panelClose();
+  });
+
+  let startY   = 0;
+  let dragging = false;
 
   handle.addEventListener('touchstart', e => {
     startY   = e.touches[0].clientY;
