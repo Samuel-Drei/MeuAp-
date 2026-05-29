@@ -4,8 +4,11 @@
 
 let map;
 let galIdx = 0;
-let proxLayers = [];        // markers + polylines added by "Carregar proximidades"
-let utfprPoiLayers = [];    // permanent POI markers near UTFPR
+let currentAptIdx = -1;
+let markers = {};           // apt.id → Leaflet marker
+let proxLayers = [];        // map layers added by "Ver proximidades"
+let proxPoiMarkers = {};    // poiId → Leaflet marker (for click ↔ list sync)
+let utfprPoiLayers = [];
 let utfprPoisLoaded = false;
 let utfprPoisVisible = false;
 
@@ -17,7 +20,9 @@ document.addEventListener('DOMContentLoaded', () => {
   APARTMENTS.forEach(addAptMarker);
   addUTFPRMarker();
   addUTFPRPoiControl();
+  addMapLegend();
   initLightboxListeners();
+  initHeaderNav();
 });
 
 // ── Map setup ─────────────────────────────────────────────────────────────────
@@ -29,6 +34,20 @@ function initMap() {
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
   }).addTo(map);
+}
+
+function addMapLegend() {
+  const ctrl = L.control({ position: 'bottomleft' });
+  ctrl.onAdd = () => {
+    const div = L.DomUtil.create('div', 'map-legend');
+    div.innerHTML = `
+      <div class="legend-item"><span class="legend-utfpr">🎓</span> UTFPR</div>
+      <div class="legend-item"><span class="legend-dot pharm"></span> Farmácia</div>
+      <div class="legend-item"><span class="legend-dot mkt"></span> Mercado</div>
+    `;
+    return div;
+  };
+  ctrl.addTo(map);
 }
 
 function addUTFPRMarker() {
@@ -57,6 +76,7 @@ function addAptMarker(apt) {
   });
 
   const marker = L.marker([apt.lat, apt.lng], { icon }).addTo(map);
+  markers[apt.id] = marker;
 
   // hover tooltip
   const total = calcTotal(apt);
@@ -86,9 +106,21 @@ function addAptMarker(apt) {
 function openPanel(apt) {
   clearProxLayers();
 
+  currentAptIdx = APARTMENTS.indexOf(apt);
+  updateHeaderNav();
+
+  // Update selected pin state
+  Object.values(markers).forEach(m =>
+    m._icon?.querySelector('.apt-pin')?.classList.remove('selected')
+  );
+  markers[apt.id]?._icon?.querySelector('.apt-pin')?.classList.add('selected');
+
   document.getElementById('panel-placeholder').classList.add('hidden');
   const content = document.getElementById('panel-content');
   content.classList.remove('hidden');
+  content.classList.remove('panel-animate-in');
+  void content.offsetWidth;
+  content.classList.add('panel-animate-in');
   content.innerHTML = buildPanelHTML(apt);
 
   initGallery();
@@ -99,90 +131,145 @@ function openPanel(apt) {
   }
 }
 
+function initHeaderNav() {
+  document.getElementById('nav-prev').addEventListener('click', () => navigateApt(-1));
+  document.getElementById('nav-next').addEventListener('click', () => navigateApt(+1));
+}
+
+function navigateApt(delta) {
+  if (currentAptIdx < 0) return;
+  const next = (currentAptIdx + delta + APARTMENTS.length) % APARTMENTS.length;
+  openPanel(APARTMENTS[next]);
+  map.flyTo([APARTMENTS[next].lat, APARTMENTS[next].lng], 15, { duration: 0.6 });
+}
+
+function updateHeaderNav() {
+  const nav = document.getElementById('apt-nav');
+  const label = document.getElementById('nav-label');
+  if (currentAptIdx < 0) { nav.classList.add('hidden'); return; }
+  nav.classList.remove('hidden');
+  label.textContent = `${APARTMENTS[currentAptIdx].name}  (${currentAptIdx + 1}/${APARTMENTS.length})`;
+}
+
 function buildPanelHTML(apt) {
   const total = calcTotal(apt);
 
-  // badges
-  const priLabel = { high: 'Alta prioridade', mid: 'Média prioridade', low: 'Baixa prioridade' }[apt.priority] ?? apt.priority;
-  const priBadge = `<span class="badge badge-${apt.priority}">${priLabel}</span>`;
-  const furBadge = apt.furnished ? `<span class="badge badge-furnished">Mobiliado</span>` : '';
-  const scoreBadge = apt.score != null ? (() => {
-    const cls = apt.score >= 8 ? 'green' : apt.score >= 6 ? 'yellow' : 'red';
-    return `<span class="badge badge-score-${cls}">Nota ${apt.score}/10</span>`;
-  })() : '';
-
-  // gallery
+  // ── gallery ──
   const photos = apt.photos ?? [];
   const galleryInner = photos.length
     ? photos.map((p, i) => `<img src="${p}" alt="Foto ${i + 1}" class="${i === 0 ? 'active' : ''}" loading="lazy" onerror="this.style.display='none';document.getElementById('gal-placeholder').style.display='flex'" />`).join('')
       + `<div class="gallery-no-photo" id="gal-placeholder" style="display:none">📷 Foto não encontrada</div>`
     : `<div class="gallery-no-photo">📷 Sem fotos</div>`;
 
+  const dots = photos.length > 1
+    ? photos.map((_, i) => `<button class="gal-dot${i === 0 ? ' active' : ''}" data-idx="${i}" aria-label="Foto ${i + 1}"></button>`).join('')
+    : '';
+
   const galleryControls = photos.length > 1
     ? `<button class="gal-btn prev" aria-label="Anterior">&#8249;</button>
        <button class="gal-btn next" aria-label="Próxima">&#8250;</button>
+       <div class="gal-dots">${dots}</div>
        <span class="gal-counter" id="gal-counter">1 / ${photos.length}</span>`
     : '';
 
-  // price
-  const priceRows = [
-    { label: 'Aluguel', val: apt.rent },
-    { label: 'Condomínio', val: apt.condo },
-  ].filter(r => r.val).map(r =>
-    `<div class="price-row"><span>${r.label}</span><span>${fmtBRL(r.val)}</span></div>`
-  ).join('');
+  const galleryHint = photos.length
+    ? `<div class="gal-hint">Clique para ampliar</div>`
+    : '';
 
-  // details chips
+  // ── identity ──
+  const priLabel = { high: 'Alta prioridade', mid: 'Média prioridade', low: 'Baixa prioridade' }[apt.priority] ?? apt.priority;
+  const badges = [
+    `<span class="badge badge-${apt.priority}">${priLabel}</span>`,
+    apt.furnished ? `<span class="badge badge-furnished">Mobiliado</span>` : '',
+    apt.score != null ? (() => {
+      const cls = apt.score >= 8 ? 'green' : apt.score >= 6 ? 'yellow' : 'red';
+      return `<span class="badge badge-score-${cls}">Nota ${apt.score}/10</span>`;
+    })() : '',
+  ].filter(Boolean).join('');
+
+  // ── price ──
+  const totalWithUtils = calcTotalWithUtils(apt);
+  const priceParts = [
+    apt.rent              && `Aluguel ${fmtBRL(apt.rent)}`,
+    apt.condo             && `Cond. ${fmtBRL(apt.condo)}`,
+    apt.utilities_estimate && `Est. luz/gás ${fmtBRL(apt.utilities_estimate)}`,
+  ].filter(Boolean).join('  +  ');
+
+  // ── chips ──
+  const distUtfpr = haversine(apt.lat, apt.lng, UTFPR.lat, UTFPR.lng);
+  const distChip = distUtfpr < 1
+    ? `<span class="detail-chip chip-utfpr">🎓 ${Math.round(distUtfpr * 1000)} m da UTFPR</span>`
+    : `<span class="detail-chip chip-utfpr">🎓 ${distUtfpr.toFixed(1)} km da UTFPR</span>`;
+
   const chips = [
-    apt.rooms         && apt.rooms,
-    apt.parking       && `${apt.parking} vaga(s)`,
-    apt.area          && `${apt.area} m²`,
-  ].filter(Boolean).map(t => `<span class="detail-chip">${t}</span>`).join('');
+    distChip,
+    apt.rooms   && `<span class="detail-chip">${apt.rooms}</span>`,
+    apt.parking && `<span class="detail-chip">${apt.parking} vaga(s)</span>`,
+    apt.area    && `<span class="detail-area">${apt.area} m²</span>`,
+  ].filter(Boolean).join('');
 
-  // pros / cons
+  // ── pros / cons — single column with colored icons ──
+  const hasPros = apt.pros?.length;
+  const hasCons = apt.cons?.length;
   let prosConsHTML = '';
-  const hasPros = apt.pros && apt.pros.length;
-  const hasCons = apt.cons && apt.cons.length;
   if (hasPros || hasCons) {
-    const gridClass = (hasPros && hasCons) ? '' : 'single';
-    const prosBlock = hasPros
-      ? `<div class="pros-block"><h4>Prós</h4><ul>${apt.pros.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`
+    const proItems = hasPros
+      ? apt.pros.map(p => `<li class="pc-item pro-item"><span class="pc-icon">✓</span><span>${esc(p)}</span></li>`).join('')
       : '';
-    const consBlock = hasCons
-      ? `<div class="cons-block"><h4>Contras</h4><ul>${apt.cons.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`
+    const conItems = hasCons
+      ? apt.cons.map(c => `<li class="pc-item con-item"><span class="pc-icon">✗</span><span>${esc(c)}</span></li>`).join('')
       : '';
-    prosConsHTML = `<div class="pros-cons-grid ${gridClass}">${prosBlock}${consBlock}</div>`;
+    prosConsHTML = `
+      <div class="panel-section">
+        ${hasPros ? `<p class="pc-label">Prós</p><ul class="pc-list">${proItems}</ul>` : ''}
+        ${hasCons ? `<p class="pc-label con-label${hasPros ? ' con-gap' : ''}">Contras</p><ul class="pc-list">${conItems}</ul>` : ''}
+      </div>`;
   }
 
   const notesHTML = apt.notes
-    ? `<div class="notes">${esc(apt.notes)}</div>`
+    ? `<div class="panel-section"><div class="notes">${esc(apt.notes)}</div></div>`
     : '';
 
+  // ── visits / avaliações pessoais ──
+  const visits = apt.visits ?? [];
+  const visitsHTML = visits.length ? `
+    <div class="panel-section">
+      <p class="pc-label" style="margin-bottom:10px">Minhas visitas</p>
+      ${visits.map(v => `
+        <div class="visit-card">
+          <div class="visit-header">
+            <span class="visit-date">${v.date}</span>
+            ${v.rating != null ? `<span class="visit-rating ${v.rating >= 8 ? 'r-green' : v.rating >= 6 ? 'r-yellow' : 'r-red'}">${v.rating}/10</span>` : ''}
+          </div>
+          ${v.comment ? `<p class="visit-comment">${esc(v.comment)}</p>` : ''}
+        </div>
+      `).join('')}
+    </div>` : '';
+
   return `
-    <div class="gallery" id="gallery">${galleryInner}${galleryControls}</div>
+    <div class="gallery" id="gallery">${galleryInner}${galleryControls}${galleryHint}</div>
 
-    <div class="info">
+    <div class="panel-section identity-section">
       <div class="apt-name">${esc(apt.name)}</div>
-      <div class="apt-bairro">${esc(apt.bairro)}</div>
-      <div class="apt-address">${esc(apt.address)}</div>
-
-      <div class="badges">${priBadge}${furBadge}${scoreBadge}</div>
-
-      <div class="price-block">
-        ${priceRows}
-        <div class="price-total"><span>Total / mês</span><span>${fmtBRL(total)}</span></div>
-      </div>
-
-      ${chips ? `<div class="details-grid">${chips}</div>` : ''}
-      ${prosConsHTML}
-      ${notesHTML}
+      <div class="apt-meta">${esc(apt.bairro)} · ${esc(apt.address)}</div>
+      ${badges ? `<div class="badges">${badges}</div>` : ''}
     </div>
 
-    <div class="prox-section">
-      <div class="divider"></div>
-      <button id="btn-prox">📍 Carregar proximidades</button>
+    <div class="panel-section price-section">
+      <div class="price-hero">${fmtBRL(total)}<span>/mês</span></div>
+      ${apt.utilities_estimate ? `<div class="price-with-utils">≈ ${fmtBRL(totalWithUtils)}/mês com luz e gás estimados</div>` : ''}
+      ${priceParts ? `<div class="price-parts">${priceParts}</div>` : ''}
+      ${chips ? `<div class="details-grid">${chips}</div>` : ''}
+    </div>
+
+    <div class="panel-section prox-inline-section">
+      <button id="btn-prox">📍 Ver distâncias e proximidades</button>
       <div id="prox-results" class="prox-results"></div>
     </div>
+
+    ${prosConsHTML}
+    ${notesHTML}
+    ${visitsHTML}
   `;
 }
 
@@ -195,7 +282,10 @@ function initGallery() {
   if (prev) prev.addEventListener('click', galPrev);
   if (next) next.addEventListener('click', galNext);
 
-  // click on active image opens lightbox
+  document.querySelectorAll('.gal-dot').forEach((dot, i) => {
+    dot.addEventListener('click', () => goToSlide(i));
+  });
+
   document.querySelectorAll('#gallery img').forEach((img, i) => {
     img.style.cursor = 'zoom-in';
     img.addEventListener('click', () => openLightbox(i));
@@ -209,6 +299,7 @@ function galPrev() {
   galIdx = (galIdx - 1 + imgs.length) % imgs.length;
   imgs[galIdx].classList.add('active');
   setGalCounter(imgs.length);
+  updateDots();
 }
 
 function galNext() {
@@ -218,11 +309,26 @@ function galNext() {
   galIdx = (galIdx + 1) % imgs.length;
   imgs[galIdx].classList.add('active');
   setGalCounter(imgs.length);
+  updateDots();
+}
+
+function goToSlide(idx) {
+  const imgs = [...document.querySelectorAll('#gallery img')];
+  if (!imgs.length) return;
+  imgs[galIdx].classList.remove('active');
+  galIdx = idx;
+  imgs[galIdx].classList.add('active');
+  setGalCounter(imgs.length);
+  updateDots();
 }
 
 function setGalCounter(total) {
   const el = document.getElementById('gal-counter');
   if (el) el.textContent = `${galIdx + 1} / ${total}`;
+}
+
+function updateDots() {
+  document.querySelectorAll('.gal-dot').forEach((d, i) => d.classList.toggle('active', i === galIdx));
 }
 
 // ── Lightbox ──────────────────────────────────────────────────────────────────
@@ -277,57 +383,92 @@ function initLightboxListeners() {
 function clearProxLayers() {
   proxLayers.forEach(l => map.removeLayer(l));
   proxLayers = [];
+  proxPoiMarkers = {};
 }
 
 async function loadProximities(apt) {
   const btn     = document.getElementById('btn-prox');
   const results = document.getElementById('prox-results');
 
-  btn.disabled      = true;
-  btn.textContent   = 'Carregando…';
-  results.innerHTML = `<p class="prox-loading">⏳ Calculando rotas e buscando locais próximos…</p>`;
+  btn.disabled    = true;
+  btn.textContent = 'Carregando…';
+  btn.classList.remove('btn-secondary');
+  results.innerHTML = `<p class="prox-loading">⏳ Calculando rotas…</p>`;
 
   clearProxLayers();
 
-  try {
-    const [walkData, driveData, pharmData, mktData] = await Promise.all([
-      fetchRoute(apt.lat, apt.lng, UTFPR.lat, UTFPR.lng, 'foot'),
-      fetchRoute(apt.lat, apt.lng, UTFPR.lat, UTFPR.lng, 'driving'),
-      fetchPOI(apt.lat, apt.lng, [['amenity', 'pharmacy']], 2500),
-      fetchPOI(apt.lat, apt.lng, [['shop', 'supermarket'], ['shop', 'convenience']], 3000),
-    ]);
+  // Mercados: dados estáticos — sem API, instantâneo
+  const supermarkets = SUPERMARKETS
+    .map(s => ({ ...s, dist: haversine(apt.lat, apt.lng, s.lat, s.lng) }))
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 3);
 
-    // Draw walking route as dashed polyline
-    const walkRoute = walkData?.routes?.[0];
-    if (walkRoute?.geometry) {
-      const coords = walkRoute.geometry.coordinates.map(c => [c[1], c[0]]);
-      const line = L.polyline(coords, {
-        color: '#1a73e8', weight: 5, opacity: 0.75, dashArray: '10, 6',
-      }).addTo(map);
-      proxLayers.push(line);
-    }
+  // Rotas + farmácias via API (independentes, falha isolada)
+  const [walkRes, driveRes, pharmRes] = await Promise.allSettled([
+    fetchRoute(apt.lat, apt.lng, UTFPR.lat, UTFPR.lng, 'foot'),
+    fetchRoute(apt.lat, apt.lng, UTFPR.lat, UTFPR.lng, 'driving'),
+    fetchPOI(apt.lat, apt.lng, [['amenity', 'pharmacy']], 2500),
+  ]);
 
-    const pharmacies   = topPOIs(pharmData,  apt.lat, apt.lng, 3);
-    const supermarkets = topPOIs(mktData,    apt.lat, apt.lng, 3);
+  const walkData  = walkRes.status  === 'fulfilled' ? walkRes.value  : null;
+  const driveData = driveRes.status === 'fulfilled' ? driveRes.value : null;
+  const pharmData = pharmRes.status === 'fulfilled' ? pharmRes.value : null;
 
-    pharmacies.forEach(p => addPOIMarker(p, '#7b1fa2', '#ba68c8', '💊'));
-    supermarkets.forEach(p => addPOIMarker(p, '#e65100', '#ff9800', '🛒'));
-
-    results.innerHTML = buildProxHTML(walkData, driveData, pharmacies, supermarkets);
-
-  } catch (err) {
-    console.error(err);
-    results.innerHTML = `<p class="prox-error">Erro ao carregar proximidades. Verifique sua conexão e tente novamente.</p>`;
+  if (!walkData && !driveData && !pharmData) {
+    const msg = walkRes.reason?.message ?? 'sem conexão';
+    results.innerHTML = `<p class="prox-error">Não foi possível conectar às APIs de rota.<br><small>${msg}</small></p>`;
+    // Still show markets even without routes
+    results.innerHTML += buildProxHTML(null, null, [], supermarkets);
+    supermarkets.forEach(s => addPOIMarker(s, '#e65100', '#ff9800', '🛒'));
+    btn.disabled = false;
+    btn.innerHTML = '🔄 Tentar novamente';
+    return;
   }
 
-  btn.disabled    = false;
-  btn.innerHTML   = '🔄 Recarregar proximidades';
+  // Draw walking route polyline
+  const walkRoute = walkData?.routes?.[0];
+  if (walkRoute?.geometry) {
+    const coords = walkRoute.geometry.coordinates.map(c => [c[1], c[0]]);
+    proxLayers.push(
+      L.polyline(coords, { color: '#1d4ed8', weight: 7, opacity: 0.92 }).addTo(map)
+    );
+  }
+
+  // Farmácias: Overpass se disponível, static PHARMACIES como fallback
+  let pharmacies = topPOIs(pharmData, apt.lat, apt.lng, 3);
+  if (!pharmacies.length) {
+    pharmacies = PHARMACIES
+      .map(p => ({ ...p, dist: haversine(apt.lat, apt.lng, p.lat, p.lng) }))
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, 3);
+  }
+
+  pharmacies.forEach((p, i) => addPOIMarker(p, '💊', 'pharm', `pharm-${i}`));
+  supermarkets.forEach((s, i) => addPOIMarker(s, '🛒', 'mkt', `mkt-${i}`));
+
+  results.innerHTML = buildProxHTML(walkData, driveData, pharmacies, supermarkets);
+  attachPoiInteraction();
+
+  btn.disabled = false;
+  btn.innerHTML = '🔄 Recarregar proximidades';
+  btn.classList.add('btn-secondary');
 }
 
-function addPOIMarker(poi, strokeColor, fillColor, emoji) {
-  const m = L.circleMarker([poi.lat, poi.lng], {
-    radius: 8, color: strokeColor, fillColor, fillOpacity: 0.9, weight: 2,
-  }).addTo(map).bindTooltip(`${emoji} ${poi.name}`);
+function addPOIMarker(poi, emoji, cssClass, poiId) {
+  const icon = L.divIcon({
+    className: '',
+    html: `<div class="poi-pin poi-${cssClass}">${emoji}</div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+  const ratingStr = poi.rating ? ` · ★ ${poi.rating}` : '';
+  const m = L.marker([poi.lat, poi.lng], { icon })
+    .addTo(map)
+    .bindTooltip(`<strong>${esc(poi.name)}</strong>${ratingStr}<br><small>${poi.address || ''}</small>`, {
+      direction: 'top', offset: [0, -16],
+    });
+  m.on('click', () => highlightPoiRow(poiId));
+  proxPoiMarkers[poiId] = m;
   proxLayers.push(m);
 }
 
@@ -335,41 +476,72 @@ function buildProxHTML(walkData, driveData, pharmacies, supermarkets) {
   const walk  = walkData?.routes?.[0];
   const drive = driveData?.routes?.[0];
 
+  // Walking time: always use distance / 80 m/min (4.8 km/h) — OSRM foot can return driving speed
+  const walkMins  = walk  ? Math.ceil(walk.distance / 80)   : null;
+  const driveMins = drive ? Math.round(drive.duration / 60) : null;
+
   const routeHTML = `
     <p class="prox-section-title">Rota até a UTFPR</p>
     <div class="route-card">
-      ${walk  ? `<div class="route-row"><span class="route-label">🚶 A pé</span><span class="route-value">${fmtDist(walk.distance)} · ${fmtTime(walk.duration)}</span></div>` : ''}
-      ${drive ? `<div class="route-row"><span class="route-label">🚗 De carro</span><span class="route-value">${fmtDist(drive.distance)} · ${fmtTime(drive.duration)}</span></div>` : ''}
+      ${walk  ? `<div class="route-row"><span class="route-label">🚶 A pé</span><span class="route-value">${fmtDist(walk.distance)} · ${walkMins} min</span></div>` : ''}
+      ${drive ? `<div class="route-row"><span class="route-label">🚗 De carro</span><span class="route-value">${fmtDist(drive.distance)} · ${driveMins < 1 ? '1' : driveMins} min</span></div>` : ''}
     </div>
   `;
 
   const pharmHTML = `
     <p class="prox-section-title">Farmácias próximas</p>
     ${pharmacies.length
-      ? pharmacies.map(p => poiRow(p, '💊')).join('')
+      ? pharmacies.map((p, i) => poiRow(p, '💊', `pharm-${i}`)).join('')
       : '<p class="prox-empty">Nenhuma farmácia encontrada no raio de busca.</p>'}
   `;
 
   const mktHTML = `
     <p class="prox-section-title">Mercados próximos</p>
     ${supermarkets.length
-      ? supermarkets.map(p => poiRow(p, '🛒')).join('')
+      ? supermarkets.map((p, i) => poiRow(p, '🛒', `mkt-${i}`)).join('')
       : '<p class="prox-empty">Nenhum mercado encontrado no raio de busca.</p>'}
   `;
 
   return routeHTML + pharmHTML + mktHTML;
 }
 
-function poiRow(poi, emoji) {
+function poiRow(poi, emoji, poiId) {
   const distStr = poi.dist < 1
     ? `${Math.round(poi.dist * 1000)} m`
     : `${poi.dist.toFixed(1)} km`;
+  const noteBadge   = poi.note   ? `<span class="poi-note">${poi.note}</span>`  : '';
+  const ratingBadge = poi.rating ? `<span class="poi-rating">★ ${poi.rating}</span>` : '';
   return `
-    <div class="poi-item">
-      <span class="poi-name">${emoji} ${esc(poi.name)}</span>
+    <div class="poi-item" data-poi-id="${poiId}">
+      <span class="poi-name">${emoji} ${esc(poi.name)}${noteBadge}${ratingBadge}</span>
       <span class="poi-dist">${distStr}</span>
     </div>
   `;
+}
+
+function highlightPoiRow(poiId) {
+  document.querySelectorAll('.poi-item').forEach(el => el.classList.remove('poi-highlighted'));
+  const row = document.querySelector(`[data-poi-id="${poiId}"]`);
+  if (row) {
+    row.classList.add('poi-highlighted');
+    row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+function attachPoiInteraction() {
+  document.querySelectorAll('.poi-item[data-poi-id]').forEach(el => {
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', () => {
+      const id = el.dataset.poiId;
+      const m  = proxPoiMarkers[id];
+      if (m) {
+        map.setView(m.getLatLng(), 17, { animate: true });
+        setTimeout(() => m.openTooltip(), 400);
+      }
+      document.querySelectorAll('.poi-item').forEach(r => r.classList.remove('poi-highlighted'));
+      el.classList.add('poi-highlighted');
+    });
+  });
 }
 
 // ── UTFPR nearby POIs (toggle control) ───────────────────────────────────────
@@ -405,31 +577,27 @@ async function toggleUTFPRPOIs(btn) {
   btn.disabled = true;
   btn.textContent = '⏳ Carregando…';
 
-  try {
-    const [pharmData, mktData] = await Promise.all([
-      fetchPOI(UTFPR.lat, UTFPR.lng, [['amenity', 'pharmacy']], 2000),
-      fetchPOI(UTFPR.lat, UTFPR.lng, [['shop', 'supermarket'], ['shop', 'convenience']], 2000),
-    ]);
+  // Mercados: dados estáticos do Google Maps — sem depender de API
+  SUPERMARKETS.forEach(s => {
+    utfprPoiLayers.push(addStaticPOIMarker(s, '#e65100', '#ff9800', '🛒'));
+  });
 
-    const pharmacies   = topPOIs(pharmData,  UTFPR.lat, UTFPR.lng, 8);
-    const supermarkets = topPOIs(mktData,    UTFPR.lat, UTFPR.lng, 8);
+  // Farmácias: Overpass API com raio de 4 km
+  const pharmRes = await Promise.allSettled([
+    fetchPOI(UTFPR.lat, UTFPR.lng, [['amenity', 'pharmacy']], 4000),
+  ]);
 
-    pharmacies.forEach(p => {
+  if (pharmRes[0].status === 'fulfilled') {
+    topPOIs(pharmRes[0].value, UTFPR.lat, UTFPR.lng, 40).forEach(p => {
       utfprPoiLayers.push(addStaticPOIMarker(p, '#7b1fa2', '#ba68c8', '💊'));
     });
-    supermarkets.forEach(p => {
-      utfprPoiLayers.push(addStaticPOIMarker(p, '#e65100', '#ff9800', '🛒'));
-    });
-
-    utfprPoisLoaded  = true;
-    utfprPoisVisible = true;
-    btn.classList.add('active');
-  } catch (err) {
-    console.error(err);
-    btn.innerHTML = '⚠️ Erro — tentar novamente';
-    btn.disabled = false;
-    return;
+  } else {
+    console.warn('Farmácias via Overpass falhou:', pharmRes[0].reason);
   }
+
+  utfprPoisLoaded  = true;
+  utfprPoisVisible = true;
+  btn.classList.add('active');
 
   btn.disabled = false;
   btn.innerHTML = '🏪 Pontos próximos';
@@ -446,11 +614,21 @@ function addStaticPOIMarker(poi, strokeColor, fillColor, emoji) {
 
 // ── API helpers ───────────────────────────────────────────────────────────────
 
+async function fetchWithTimeout(url, ms = 12000) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
 async function fetchRoute(lat1, lng1, lat2, lng2, profile) {
   const url = `https://router.project-osrm.org/route/v1/${profile}/${lng1},${lat1};${lng2},${lat2}?overview=full&geometries=geojson`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`OSRM ${res.status}`);
-  return res.json();
+  return fetchWithTimeout(url, 10000);
 }
 
 async function fetchPOI(lat, lng, tags, radius) {
@@ -459,11 +637,9 @@ async function fetchPOI(lat, lng, tags, radius) {
       `node["${k}"="${v}"](around:${radius},${lat},${lng});` +
       `way["${k}"="${v}"](around:${radius},${lat},${lng});`
     ).join('');
-  const query = `[out:json][timeout:20];(${filters});out center 25;`;
+  const query = `[out:json][timeout:25];(${filters});out center 60;`;
   const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Overpass ${res.status}`);
-  return res.json();
+  return fetchWithTimeout(url, 20000);
 }
 
 function topPOIs(data, aptLat, aptLng, n) {
@@ -487,6 +663,7 @@ function topPOIs(data, aptLat, aptLng, n) {
 // ── Formatters & utils ────────────────────────────────────────────────────────
 
 function calcTotal(apt) { return (apt.rent ?? 0) + (apt.condo ?? 0); }
+function calcTotalWithUtils(apt) { return calcTotal(apt) + (apt.utilities_estimate ?? 0); }
 
 function fmtBRL(v) {
   if (v == null) return '—';
