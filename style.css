@@ -620,6 +620,19 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
   font-size: 1.15rem;
 }
 
+.utfpr-gate-pin {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #37474f;
+  border: 2.5px solid #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+}
+
 /* ── UTFPR POI toggle ───────────────────────────────── */
 
 .utfpr-poi-toggle {

@@ -22,6 +22,7 @@ const APARTMENTS = [
     ],
     pros: [
       "Ao lado da UTFPR — melhor localização",
+      "Próximo à Academia Bem-Estar",
       "Menor total de todos: R$ 970/mês",
       "Ar-condicionado",
       "Varanda",
@@ -31,7 +32,10 @@ const APARTMENTS = [
     cons: [
       "24 m² — espaço reduzido",
       "Sem vaga de garagem",
-      "Sem área de serviço (confirmar)"
+      "Sem área de serviço (confirmar)",
+      "Andar superior sem cama nem mobília — precisa mobiliar",
+      "Sem mesa de estudos",
+      "Cozinha pequena"
     ],
     score: null,
     priority: "high",
@@ -69,7 +73,9 @@ const APARTMENTS = [
     cons: [
       "Cama de solteiro",
       "25 m² — espaço reduzido",
-      "Sem vaga de garagem"
+      "Sem vaga de garagem",
+      "Sem máquina de lavar",
+      "Sem ar-condicionado"
     ],
     score: null,
     priority: "high",
@@ -181,6 +187,48 @@ const APARTMENTS = [
     score: null,
     priority: "high",
     notes: "Kitnet nova, nunca alugada. Localização excepcional: 100 m da UTFPR. Flat completo: cozinha, quarto, banheiro e área de serviço.",
+    visits: []
+  },
+  {
+    id: "007",
+    name: "Ref. 007 — Studio Setor 03",
+    bairro: "Setor 03",
+    address: "Ao lado da UTFPR — Setor 03",
+    lat: -23.18757146317452,
+    lng: -50.657529652284644,
+    rent: 990,
+    condo: 210,
+    utilities_estimate: null,
+    area: 25,
+    rooms: "Studio",
+    parking: null,
+    furnished: false,
+    photos: [
+      "apartaments/01/aHR0cHM6Ly9pbWcub2x4LmNvbS5ici9pbWFnZXMvMTIvMTI2NTQ0MzU0NTcwNTg1LmpwZw.jpg",
+      "apartaments/01/aHR0cHM6Ly9pbWcub2x4LmNvbS5ici9pbWFnZXMvMTgvMTg3NTkzNzE0MTU0NzUzLmpwZw.jpg",
+      "apartaments/01/aHR0cHM6Ly9pbWcub2x4LmNvbS5ici9pbWFnZXMvNTMvNTM2NTQ3MzU5NDgyNDY4LmpwZw.jpg",
+      "apartaments/01/aHR0cHM6Ly9pbWcub2x4LmNvbS5ici9pbWFnZXMvODAvODAxNTExNTkxNTI3MDM4LmpwZw.jpg",
+      "apartaments/01/aHR0cHM6Ly9pbWcub2x4LmNvbS5ici9pbWFnZXMvODcvODc1NTQ1NDcyNjAzMjY5LmpwZw.jpg"
+    ],
+    pros: [
+      "Ao lado da UTFPR",
+      "Imóvel novo",
+      "Ar-condicionado",
+      "Cozinha com armários planejados e bancada em granito",
+      "Geladeira Frost Free inclusa",
+      "Fogão incluso",
+      "Área de serviço / Lavanderia",
+      "Quarto e banheiro privativos"
+    ],
+    cons: [
+      "Sem cama",
+      "Sem móveis — precisa mobiliar (exceto cozinha)",
+      "25 m² — espaço reduzido",
+      "Sem vaga de garagem"
+    ],
+    score: null,
+    priority: "high",
+    notes: "Studio novo ao lado da UTFPR. Cozinha com armários planejados, fogão, geladeira Frost Free e bancada em granito. AC, quarto e banheiro privativos, lavanderia. Sem cama nem mobília — precisa mobiliar.",
     visits: []
   },
   // Adicione mais apartamentos aqui seguindo o mesmo formato.
