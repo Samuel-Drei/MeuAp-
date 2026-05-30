@@ -47,7 +47,10 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data.js"></script>
+  <!-- Supabase SDK — client JavaScript oficial -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
+  <script src="data.js"></script>     <!-- fallback estático enquanto Supabase não está configurado -->
+  <script src="supabase.js"></script> <!-- credenciais e cliente db -->
   <script src="app.js"></script>
 </body>
 </html>

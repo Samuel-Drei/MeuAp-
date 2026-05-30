@@ -5,19 +5,22 @@
 let map;
 let galIdx = 0;
 let currentAptIdx = -1;
-let markers = {};           // apt.id → Leaflet marker
-let proxLayers = [];        // map layers added by "Ver proximidades"
-let proxPoiMarkers = {};    // poiId → Leaflet marker (for click ↔ list sync)
+let markers = {};
+let proxLayers = [];
+let proxPoiMarkers = {};
 let utfprPoiLayers = [];
 let utfprPoisLoaded = false;
 let utfprPoisVisible = false;
 
+// Array que vai conter os apartamentos carregados (Supabase ou fallback local)
+let apts = [];
+
 // ── Boot ──────────────────────────────────────────────────────────────────────
 
-document.addEventListener('DOMContentLoaded', () => {
+// O "async" transforma a função em assíncrona:
+// permite usar "await" dentro dela para esperar respostas de rede
+document.addEventListener('DOMContentLoaded', async () => {
   initMap();
-  updateAptCount();
-  APARTMENTS.forEach(addAptMarker);
   addUTFPRMarker();
   loadUTFPREntrances();
   addUTFPRPoiControl();
@@ -25,7 +28,44 @@ document.addEventListener('DOMContentLoaded', () => {
   initLightboxListeners();
   initHeaderNav();
   initMobile();
+
+  // Carrega apartamentos do Supabase (ou data.js se ainda não configurado)
+  apts = await fetchApartments();
+
+  // Só depois que os dados chegaram: adiciona pins no mapa e atualiza o contador
+  apts.forEach(addAptMarker);
+  updateAptCount();
 });
+
+// ── Supabase fetch ────────────────────────────────────────────────────────────
+
+async function fetchApartments() {
+  // Se o supabase.js ainda não tem credenciais reais, usa o data.js local
+  const configured =
+    typeof db !== 'undefined' &&
+    typeof SUPABASE_URL !== 'undefined' &&
+    !SUPABASE_URL.includes('COLE_SUA');
+
+  if (!configured) {
+    console.info('Supabase não configurado — usando data.js local.');
+    return APARTMENTS; // array de data.js
+  }
+
+  // Busca todos os apartamentos, ordenados pelo total (aluguel + condomínio)
+  const { data, error } = await db
+    .from('apartments')
+    .select('*')
+    .order('rent', { ascending: true });
+
+  if (error) {
+    // Se der erro de rede/banco, cai no fallback sem quebrar o site
+    console.warn('Erro ao buscar do Supabase, usando data.js:', error.message);
+    return APARTMENTS;
+  }
+
+  // data pode ser um array vazio se o banco ainda não tem registros
+  return data.length ? data : APARTMENTS;
+}
 
 // ── Map setup ─────────────────────────────────────────────────────────────────
 
@@ -165,10 +205,16 @@ function addAptMarker(apt) {
     interactive: true,
   });
 
-  // Toque na foto do tooltip → abre painel diretamente
+  // Toque/clique no tooltip → abre painel (funciona em mobile e desktop)
   marker.on('tooltipopen', e => {
     const el = e.tooltip.getElement();
-    if (el) L.DomEvent.on(el, 'click', () => openPanel(apt));
+    if (!el) return;
+    const handler = ev => {
+      L.DomEvent.stopPropagation(ev);
+      openPanel(apt);
+    };
+    L.DomEvent.off(el, 'click touchend', handler);   // evita duplicatas
+    L.DomEvent.on(el,  'click touchend', handler);
   });
 
   marker.on('click', () => openPanel(apt));
@@ -179,7 +225,7 @@ function addAptMarker(apt) {
 function openPanel(apt) {
   clearProxLayers();
 
-  currentAptIdx = APARTMENTS.indexOf(apt);
+  currentAptIdx = apts.indexOf(apt);
   updateHeaderNav();
 
   // Update selected pin state
@@ -211,9 +257,9 @@ function initHeaderNav() {
 
 function navigateApt(delta) {
   if (currentAptIdx < 0) return;
-  const next = (currentAptIdx + delta + APARTMENTS.length) % APARTMENTS.length;
-  openPanel(APARTMENTS[next]);
-  map.flyTo([APARTMENTS[next].lat, APARTMENTS[next].lng], 15, { duration: 0.6 });
+  const next = (currentAptIdx + delta + apts.length) % apts.length;
+  openPanel(apts[next]);
+  map.flyTo([apts[next].lat, apts[next].lng], 15, { duration: 0.6 });
 }
 
 function updateHeaderNav() {
@@ -221,7 +267,7 @@ function updateHeaderNav() {
   const label = document.getElementById('nav-label');
   if (currentAptIdx < 0) { nav.classList.add('hidden'); return; }
   nav.classList.remove('hidden');
-  label.textContent = `${APARTMENTS[currentAptIdx].name}  (${currentAptIdx + 1}/${APARTMENTS.length})`;
+  label.textContent = `${apts[currentAptIdx].name}  (${currentAptIdx + 1}/${apts.length})`;
 }
 
 function buildPanelHTML(apt) {
@@ -239,8 +285,8 @@ function buildPanelHTML(apt) {
     : '';
 
   const galleryControls = photos.length > 1
-    ? `<button class="gal-btn prev" aria-label="Anterior">&#8249;</button>
-       <button class="gal-btn next" aria-label="Próxima">&#8250;</button>
+    ? `<button class="gal-btn prev" aria-label="Anterior"></button>
+       <button class="gal-btn next" aria-label="Próxima"></button>
        <div class="gal-dots">${dots}</div>
        <span class="gal-counter" id="gal-counter">1 / ${photos.length}</span>`
     : '';
@@ -853,5 +899,5 @@ function esc(str) {
 
 function updateAptCount() {
   const el = document.getElementById('apt-count');
-  if (el) el.textContent = `${APARTMENTS.length} apto${APARTMENTS.length !== 1 ? 's' : ''}`;
+  if (el) el.textContent = `${apts.length} apto${apts.length !== 1 ? 's' : ''}`;
 }
