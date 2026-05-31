@@ -26,7 +26,7 @@ let favorites = new Set(JSON.parse(localStorage.getItem('meupae_favs') ?? '[]'))
 document.addEventListener('DOMContentLoaded', async () => {
   initMap();
   addUTFPRMarker();
-  loadUTFPREntrances();
+  addUTFPRMainEntrance();
   addMapLegend();
   initLightboxListeners();
   initHeaderNav();
@@ -116,53 +116,11 @@ function addUTFPRMarker() {
     });
 }
 
-async function loadUTFPREntrances() {
-  const query = `
-    [out:json][timeout:20];
-    (
-      node["barrier"="gate"](around:600,${UTFPR.lat},${UTFPR.lng});
-      node["entrance"](around:600,${UTFPR.lat},${UTFPR.lng});
-      node["barrier"="entrance"](around:600,${UTFPR.lat},${UTFPR.lng});
-    );
-    out body;
-  `;
-  try {
-    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const data = await res.json();
-    const nodes = data.elements ?? [];
-
-    // Deduplicate by proximity (some nodes may overlap)
-    const seen = [];
-    nodes.forEach(n => {
-      if (!n.lat || !n.lon) return;
-      const tooClose = seen.some(s => haversine(s.lat, s.lng, n.lat, n.lon) < 0.02);
-      if (tooClose) return;
-      seen.push({ lat: n.lat, lng: n.lon });
-
-      const label = n.tags?.name ?? n.tags?.ref ?? 'Entrada UTFPR';
-      addUTFPREntranceMarker(n.lat, n.lon, label);
-    });
-
-    // If OSM has no entrance nodes mapped, fall back to the known entrances
-    if (seen.length === 0) addUTFPRFallbackEntrances();
-  } catch {
-    addUTFPRFallbackEntrances();
-  }
-}
-
-function addUTFPRFallbackEntrances() {
-  // Known entrances derived from campus layout (Av. Alberto Carazzai + Rua lateral)
-  const entrances = [
-    { lat: -23.18575, lng: -50.65650, label: 'Entrada Principal — Av. Alberto Carazzai' },
-    { lat: -23.18700, lng: -50.65535, label: 'Entrada Secundária' },
-  ];
-  entrances.forEach(e => addUTFPREntranceMarker(e.lat, e.lng, e.label));
-}
-
-function addUTFPREntranceMarker(lat, lng, label) {
-  const icon = L.divIcon({
+function addUTFPRMainEntrance() {
+  const lat   = -23.18575;
+  const lng   = -50.65650;
+  const label = 'Entrada Principal — Av. Alberto Carazzai';
+  const icon  = L.divIcon({
     className: '',
     html: `<div class="utfpr-gate-pin" title="${label}">🚪</div>`,
     iconSize: [30, 30],
@@ -209,7 +167,12 @@ function addAptMarker(apt) {
     interactive: true,
   });
 
-  // Toque/clique no tooltip → abre painel (funciona em mobile e desktop)
+  // Desktop: clique direto abre o painel (tooltip ainda aparece no hover)
+  // Mobile: clique abre tooltip; clique no tooltip abre painel
+  marker.on('click', () => {
+    if (window.innerWidth > 768) openPanel(apt);
+  });
+
   marker.on('tooltipopen', e => {
     const el = e.tooltip.getElement();
     if (!el) return;
@@ -217,13 +180,9 @@ function addAptMarker(apt) {
       L.DomEvent.stopPropagation(ev);
       openPanel(apt);
     };
-    L.DomEvent.off(el, 'click touchend', handler);   // evita duplicatas
+    L.DomEvent.off(el, 'click touchend', handler);
     L.DomEvent.on(el,  'click touchend', handler);
   });
-
-  // Primeiro clique → tooltip aparece (preview)
-  // Clique no tooltip → openPanel (via handler no tooltipopen abaixo)
-  // Não abre o painel direto no clique do pin
 }
 
 // ── Panel ─────────────────────────────────────────────────────────────────────
