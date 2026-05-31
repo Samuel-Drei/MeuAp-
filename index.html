@@ -16,17 +16,41 @@
       <button id="nav-next" class="nav-btn" aria-label="Próximo">&#8250;</button>
     </nav>
     <span id="apt-count"></span>
+    <div class="header-actions">
+      <button class="view-btn active" data-mode="map" aria-label="Ver mapa" title="Mapa">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+      </button>
+      <button class="view-btn" data-mode="list" aria-label="Ver lista" title="Lista">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      </button>
+      <button class="view-btn fav-view-btn" data-mode="favs" aria-label="Favoritos" title="Favoritos">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        <span id="fav-count" class="hidden">0</span>
+      </button>
+    </div>
   </header>
+
+  <div id="filter-bar">
+    <input type="number" id="filter-price" placeholder="Máx R$" min="0" step="50" />
+    <div id="filter-chips">
+      <button class="f-chip" data-key="rooms" data-val="Studio">Studio</button>
+      <button class="f-chip" data-key="rooms" data-val="Kitnet">Kitnet</button>
+      <button class="f-chip" data-key="rooms" data-val="1 quarto">1 quarto</button>
+      <button class="f-chip" data-key="furnished">Mobiliado</button>
+    </div>
+    <button id="filter-clear" class="hidden" aria-label="Limpar filtros">✕</button>
+  </div>
 
   <div id="app">
     <div id="map"></div>
+    <div id="list-view" class="hidden"></div>
 
     <div id="map-hint" class="map-hint">👆 Toque em um apartamento</div>
 
     <aside id="panel">
       <div class="panel-drag-handle" id="panel-drag-handle">
         <div class="panel-drag-bar"></div>
-        <button class="panel-close-btn" id="panel-close-btn" aria-label="Fechar">✕</button>
+        <button class="panel-close-btn" id="panel-close-btn" aria-label="Fechar">✕ Fechar</button>
       </div>
       <div id="panel-placeholder">
         <div class="placeholder-inner">

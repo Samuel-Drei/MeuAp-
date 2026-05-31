@@ -12,8 +12,12 @@ let utfprPoiLayers = [];
 let utfprPoisLoaded = false;
 let utfprPoisVisible = false;
 
-// Array que vai conter os apartamentos carregados (Supabase ou fallback local)
 let apts = [];
+
+// ── View mode & filters & favorites ──────────────────────────────────────────
+let viewMode = 'map'; // 'map' | 'list' | 'favs'
+let filterState = { price: null, rooms: null, furnished: null };
+let favorites = new Set(JSON.parse(localStorage.getItem('meupae_favs') ?? '[]'));
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 
@@ -23,18 +27,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   initMap();
   addUTFPRMarker();
   loadUTFPREntrances();
-  addUTFPRPoiControl();
   addMapLegend();
   initLightboxListeners();
   initHeaderNav();
   initMobile();
+  initFilters();
+  initViewToggle();
 
-  // Carrega apartamentos do Supabase (ou data.js se ainda não configurado)
   apts = await fetchApartments();
 
-  // Só depois que os dados chegaram: adiciona pins no mapa e atualiza o contador
   apts.forEach(addAptMarker);
   updateAptCount();
+  updateFavUI();
 });
 
 // ── Supabase fetch ────────────────────────────────────────────────────────────
@@ -217,7 +221,9 @@ function addAptMarker(apt) {
     L.DomEvent.on(el,  'click touchend', handler);
   });
 
-  marker.on('click', () => openPanel(apt));
+  // Primeiro clique → tooltip aparece (preview)
+  // Clique no tooltip → openPanel (via handler no tooltipopen abaixo)
+  // Não abre o painel direto no clique do pin
 }
 
 // ── Panel ─────────────────────────────────────────────────────────────────────
@@ -244,10 +250,33 @@ function openPanel(apt) {
 
   initGallery();
   document.getElementById('btn-prox').addEventListener('click', () => loadProximities(apt));
+  document.getElementById('panel-fav-btn')?.addEventListener('click', () => {
+    toggleFav(apt.id);
+    updateFavUI();
+  });
+
+  panMapToApt(apt);
 
   if (window.innerWidth <= 768) {
     panelOpen();
   }
+}
+
+function panMapToApt(apt) {
+  const zoom    = Math.max(map.getZoom(), 15);
+  const aptPx   = map.project([apt.lat, apt.lng], zoom);
+  const mapSize = map.getSize();
+
+  // Mobile: panel cobre ~68dvh → área visível do mapa = 32dvh do topo
+  // Pin deve ficar no centro dessa faixa visível ≈ 15% do mapa
+  const isMobile  = window.innerWidth <= 768;
+  const targetY   = isMobile ? mapSize.y * 0.15 : mapSize.y * 0.5;
+  const offsetY   = mapSize.y * 0.5 - targetY;
+
+  const centerPx     = aptPx.add([0, offsetY]);
+  const centerLatLng = map.unproject(centerPx, zoom);
+
+  map.flyTo(centerLatLng, zoom, { animate: true, duration: 0.45 });
 }
 
 function initHeaderNav() {
@@ -259,7 +288,6 @@ function navigateApt(delta) {
   if (currentAptIdx < 0) return;
   const next = (currentAptIdx + delta + apts.length) % apts.length;
   openPanel(apts[next]);
-  map.flyTo([apts[next].lat, apts[next].lng], 15, { duration: 0.6 });
 }
 
 function updateHeaderNav() {
@@ -276,8 +304,7 @@ function buildPanelHTML(apt) {
   // ── gallery ──
   const photos = apt.photos ?? [];
   const galleryInner = photos.length
-    ? photos.map((p, i) => `<img src="${p}" alt="Foto ${i + 1}" class="${i === 0 ? 'active' : ''}" loading="lazy" onerror="this.style.display='none';document.getElementById('gal-placeholder').style.display='flex'" />`).join('')
-      + `<div class="gallery-no-photo" id="gal-placeholder" style="display:none">📷 Foto não encontrada</div>`
+    ? `<div class="gallery-track">${photos.map((p, i) => `<img src="${p}" alt="Foto ${i + 1}" loading="lazy" onerror="this.style.visibility='hidden'" />`).join('')}</div>`
     : `<div class="gallery-no-photo">📷 Sem fotos</div>`;
 
   const dots = photos.length > 1
@@ -292,7 +319,7 @@ function buildPanelHTML(apt) {
     : '';
 
   const galleryHint = photos.length
-    ? `<div class="gal-hint">Clique para ampliar</div>`
+    ? `<div class="gal-hint">← Deslize · Toque para ampliar</div>`
     : '';
 
   // ── identity ──
@@ -369,8 +396,14 @@ function buildPanelHTML(apt) {
     <div class="gallery" id="gallery">${galleryInner}${galleryControls}${galleryHint}</div>
 
     <div class="panel-section identity-section">
-      <div class="apt-name">${esc(apt.name)}</div>
-      <div class="apt-meta">${esc(apt.bairro)} · ${esc(apt.address)}</div>
+      <div class="identity-row">
+        <div>
+          <div class="apt-ref">Ref. ${apt.id}</div>
+          <div class="apt-name">${esc(apt.name.replace(/^Ref\.\s*\w+\s*[—–]\s*/, ''))}</div>
+          <div class="apt-meta">${esc(apt.bairro)} · ${esc(apt.address)}</div>
+        </div>
+        <button class="fav-btn panel-fav ${isFav(apt.id) ? 'active' : ''}" id="panel-fav-btn" data-id="${apt.id}" aria-label="Favoritar">${isFav(apt.id) ? '♥' : '♡'}</button>
+      </div>
       ${badges ? `<div class="badges">${badges}</div>` : ''}
     </div>
 
@@ -380,6 +413,13 @@ function buildPanelHTML(apt) {
       ${priceParts ? `<div class="price-parts">${priceParts}</div>` : ''}
       ${chips ? `<div class="details-grid">${chips}</div>` : ''}
     </div>
+
+    ${apt.whatsapp ? (() => {
+      const num = apt.whatsapp.replace(/\D/g, '');
+      const cleanName = apt.name.replace(/^Ref\.\s*\w+\s*[—–]\s*/, '');
+      const msg = encodeURIComponent(`Olá! Vi o anúncio do ${cleanName} (Ref. ${apt.id}) e gostaria de mais informações.`);
+      return `<a class="btn-whatsapp" href="https://wa.me/55${num}?text=${msg}" target="_blank" rel="noopener">💬 Chamar no WhatsApp</a>`;
+    })() : ''}
 
     <div class="panel-section prox-inline-section">
       <button id="btn-prox">📍 Ver distâncias e proximidades</button>
@@ -404,6 +444,7 @@ function panelOpen() {
   panel.classList.add('panel-open');
   document.getElementById('map-hint')?.classList.add('hidden');
   legendEl?.classList.add('hidden');
+  map.dragging.disable(); // painel cobre o mapa — evita pan acidental
 }
 
 function panelClose() {
@@ -412,6 +453,7 @@ function panelClose() {
   panel.scrollTop = 0;
   document.getElementById('map-hint')?.classList.remove('hidden');
   legendEl?.classList.remove('hidden');
+  map.dragging.enable();
 
   // Deselect pin
   Object.values(markers).forEach(m =>
@@ -462,6 +504,15 @@ function initPanelDrag() {
 
 function initGallery() {
   galIdx = 0;
+  const gal   = document.getElementById('gallery');
+  const track = gal?.querySelector('.gallery-track');
+
+  if (track && gal) {
+    const w = gal.clientWidth;
+    [...track.querySelectorAll('img')].forEach(img => { img.style.width = w + 'px'; });
+    updateTrack(false);
+  }
+
   const prev = document.querySelector('#gallery .prev');
   const next = document.querySelector('#gallery .next');
   if (prev) prev.addEventListener('click', galPrev);
@@ -471,21 +522,69 @@ function initGallery() {
     dot.addEventListener('click', () => goToSlide(i));
   });
 
+  let didSwipe = false;
+
   document.querySelectorAll('#gallery img').forEach((img, i) => {
-    img.style.cursor = 'zoom-in';
-    img.addEventListener('click', () => openLightbox(i));
+    img.addEventListener('click', () => {
+      if (didSwipe) { didSwipe = false; return; }
+      openLightbox(i);
+    });
   });
 
-  // Swipe na galeria (mobile)
-  let galTouchX = 0;
-  const gal = document.getElementById('gallery');
+  // Live-pan carrossel (Instagram-style)
+  let galTouchX  = 0;
+  let galTouchY  = 0;
+  let galDragDir = null; // 'h' | 'v' | null (indeciso)
+  let galBaseX   = 0;
+
   if (gal) {
     gal.addEventListener('touchstart', e => {
-      galTouchX = e.touches[0].clientX;
+      const t = e.touches[0];
+      galTouchX  = t.clientX;
+      galTouchY  = t.clientY;
+      galDragDir = null;
+      galBaseX   = -galIdx * gal.clientWidth;
+      const tr = gal.querySelector('.gallery-track');
+      if (tr) tr.style.transition = 'none'; // segue o dedo sem delay
     }, { passive: true });
+
+    gal.addEventListener('touchmove', e => {
+      const dx = e.touches[0].clientX - galTouchX;
+      const dy = e.touches[0].clientY - galTouchY;
+
+      // Decide a direção do arrasto apenas uma vez por gesto
+      if (!galDragDir) {
+        if (Math.hypot(dx, dy) < 6) return;
+        galDragDir = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v';
+      }
+      if (galDragDir !== 'h') return;
+
+      e.preventDefault(); // impede scroll do painel durante arrasto horizontal
+
+      const imgCount = gal.querySelectorAll('img').length;
+      const minX = -(imgCount - 1) * gal.clientWidth;
+      let target = galBaseX + dx;
+
+      // Rubber-band nas bordas (resistência de 25%)
+      if (target > 0)    target = dx * 0.25;
+      if (target < minX) target = minX + (target - minX) * 0.25;
+
+      const tr = gal.querySelector('.gallery-track');
+      if (tr) tr.style.transform = `translateX(${target}px)`;
+    }, { passive: false });
+
     gal.addEventListener('touchend', e => {
-      const dx = e.changedTouches[0].clientX - galTouchX;
-      if (Math.abs(dx) > 45) dx < 0 ? galNext() : galPrev();
+      const dx  = e.changedTouches[0].clientX - galTouchX;
+      const tr  = gal.querySelector('.gallery-track');
+      if (tr) tr.style.transition = ''; // religa a animação de snap
+
+      if (galDragDir === 'h' && Math.abs(dx) > 45) {
+        didSwipe = true;
+        dx < 0 ? galNext() : galPrev();
+      } else {
+        updateTrack(); // snap de volta para o slide atual
+      }
+      galDragDir = null;
     }, { passive: true });
   }
 }
@@ -493,9 +592,8 @@ function initGallery() {
 function galPrev() {
   const imgs = [...document.querySelectorAll('#gallery img')];
   if (!imgs.length) return;
-  imgs[galIdx].classList.remove('active');
   galIdx = (galIdx - 1 + imgs.length) % imgs.length;
-  imgs[galIdx].classList.add('active');
+  updateTrack();
   setGalCounter(imgs.length);
   updateDots();
 }
@@ -503,9 +601,8 @@ function galPrev() {
 function galNext() {
   const imgs = [...document.querySelectorAll('#gallery img')];
   if (!imgs.length) return;
-  imgs[galIdx].classList.remove('active');
   galIdx = (galIdx + 1) % imgs.length;
-  imgs[galIdx].classList.add('active');
+  updateTrack();
   setGalCounter(imgs.length);
   updateDots();
 }
@@ -513,11 +610,20 @@ function galNext() {
 function goToSlide(idx) {
   const imgs = [...document.querySelectorAll('#gallery img')];
   if (!imgs.length) return;
-  imgs[galIdx].classList.remove('active');
   galIdx = idx;
-  imgs[galIdx].classList.add('active');
+  updateTrack();
   setGalCounter(imgs.length);
   updateDots();
+}
+
+function updateTrack(animate = true) {
+  const gal   = document.getElementById('gallery');
+  const track = gal?.querySelector('.gallery-track');
+  if (!track) return;
+  if (!animate) track.style.transition = 'none';
+  track.style.transform = `translateX(${-galIdx * gal.clientWidth}px)`;
+  if (!animate) void track.offsetWidth; // flush, re-enable transition
+  if (!animate) track.style.transition = '';
 }
 
 function setGalCounter(total) {
@@ -899,5 +1005,193 @@ function esc(str) {
 
 function updateAptCount() {
   const el = document.getElementById('apt-count');
-  if (el) el.textContent = `${apts.length} apto${apts.length !== 1 ? 's' : ''}`;
+  if (!el) return;
+  const filtered = getFilteredApts();
+  const n = filtered.length;
+  el.textContent = n === apts.length
+    ? `${n} apto${n !== 1 ? 's' : ''}`
+    : `${n} / ${apts.length} aptos`;
+}
+
+// ── Filters ───────────────────────────────────────────────────────────────────
+
+function getFilteredApts() {
+  return apts.filter(apt => {
+    if (filterState.price && calcTotal(apt) > filterState.price) return false;
+    if (filterState.rooms && !apt.rooms?.toLowerCase().includes(filterState.rooms.toLowerCase())) return false;
+    if (filterState.furnished !== null && apt.furnished !== filterState.furnished) return false;
+    return true;
+  });
+}
+
+function applyFilters() {
+  const visible = new Set(getFilteredApts().map(a => a.id));
+  apts.forEach(apt => {
+    const m = markers[apt.id];
+    if (!m) return;
+    visible.has(apt.id) ? m.addTo(map) : m.remove();
+  });
+  updateAptCount();
+  if (viewMode === 'list') renderList(getFilteredApts());
+  if (viewMode === 'favs') renderList(apts.filter(a => isFav(a.id)));
+  const hasFilter = filterState.price || filterState.rooms || filterState.furnished !== null;
+  document.getElementById('filter-clear').classList.toggle('hidden', !hasFilter);
+}
+
+function initFilters() {
+  const priceInput = document.getElementById('filter-price');
+  priceInput?.addEventListener('input', () => {
+    const v = parseFloat(priceInput.value);
+    filterState.price = isNaN(v) || v <= 0 ? null : v;
+    applyFilters();
+  });
+
+  document.querySelectorAll('.f-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const key = chip.dataset.key;
+      const val = chip.dataset.val;
+
+      if (key === 'rooms') {
+        const already = chip.classList.contains('active');
+        document.querySelectorAll('.f-chip[data-key="rooms"]').forEach(c => c.classList.remove('active'));
+        filterState.rooms = already ? null : val;
+        if (!already) chip.classList.add('active');
+      } else if (key === 'furnished') {
+        const already = chip.classList.contains('active');
+        chip.classList.toggle('active', !already);
+        filterState.furnished = already ? null : true;
+      }
+      applyFilters();
+    });
+  });
+
+  document.getElementById('filter-clear')?.addEventListener('click', () => {
+    filterState = { price: null, rooms: null, furnished: null };
+    document.getElementById('filter-price').value = '';
+    document.querySelectorAll('.f-chip').forEach(c => c.classList.remove('active'));
+    applyFilters();
+  });
+}
+
+// ── View mode ─────────────────────────────────────────────────────────────────
+
+function setViewMode(mode) {
+  viewMode = mode;
+  const mapEl  = document.getElementById('map');
+  const listEl = document.getElementById('list-view');
+  const hintEl = document.getElementById('map-hint');
+
+  mapEl.classList.toggle('hidden', mode !== 'map');
+  listEl.classList.toggle('hidden', mode === 'map');
+  if (hintEl) hintEl.classList.toggle('hidden', mode !== 'map');
+
+  if (mode !== 'map') {
+    panelClose();
+    renderList(mode === 'favs' ? apts.filter(a => isFav(a.id)) : getFilteredApts());
+  }
+
+  document.querySelectorAll('.view-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.mode === mode)
+  );
+}
+
+function initViewToggle() {
+  document.querySelectorAll('.view-btn').forEach(btn => {
+    btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+  });
+}
+
+// ── List view ─────────────────────────────────────────────────────────────────
+
+function buildCardHTML(apt) {
+  const total     = calcTotal(apt);
+  const dist      = haversine(apt.lat, apt.lng, UTFPR.lat, UTFPR.lng);
+  const distTxt   = dist < 1 ? `${Math.round(dist * 1000)}m` : `${dist.toFixed(1)}km`;
+  const cleanName = apt.name.replace(/^Ref\.\s*\w+\s*[—–]\s*/, '');
+  const thumb     = apt.photos?.[0] ?? '';
+  const favActive = isFav(apt.id);
+
+  return `
+    <div class="apt-card" data-id="${apt.id}">
+      ${thumb
+        ? `<img class="apt-card-img" src="${thumb}" alt="" loading="lazy" />`
+        : `<div class="apt-card-img apt-card-no-img">🏠</div>`}
+      <div class="apt-card-body">
+        <div class="apt-card-ref">Ref. ${apt.id}</div>
+        <div class="apt-card-name">${esc(cleanName)}</div>
+        <div class="apt-card-price">${fmtBRL(total)}<span>/mês</span></div>
+        <div class="apt-card-chips">
+          <span>🎓 ${distTxt}</span>
+          ${apt.rooms ? `<span>${esc(apt.rooms)}</span>` : ''}
+          ${apt.area  ? `<span>${apt.area}m²</span>` : ''}
+        </div>
+      </div>
+      <button class="fav-btn card-fav ${favActive ? 'active' : ''}" data-id="${apt.id}" aria-label="Favoritar">${favActive ? '♥' : '♡'}</button>
+    </div>`;
+}
+
+function renderList(aptList) {
+  const el = document.getElementById('list-view');
+  if (!el) return;
+
+  if (!aptList.length) {
+    el.innerHTML = `<div class="list-empty">${viewMode === 'favs' ? '♡ Nenhum apê salvo ainda' : 'Nenhum apê com esses filtros'}</div>`;
+    return;
+  }
+
+  el.innerHTML = aptList.map(buildCardHTML).join('');
+
+  el.querySelectorAll('.apt-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const apt = apts.find(a => a.id === card.dataset.id);
+      if (!apt) return;
+      setViewMode('map');
+      openPanel(apt);
+    });
+  });
+
+  el.querySelectorAll('.fav-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      toggleFav(btn.dataset.id);
+    });
+  });
+}
+
+// ── Favorites ─────────────────────────────────────────────────────────────────
+
+function toggleFav(id) {
+  favorites.has(id) ? favorites.delete(id) : favorites.add(id);
+  localStorage.setItem('meupae_favs', JSON.stringify([...favorites]));
+  updateFavUI();
+}
+
+function isFav(id) { return favorites.has(id); }
+
+function updateFavUI() {
+  const count = favorites.size;
+  const badge = document.getElementById('fav-count');
+  if (badge) {
+    badge.textContent = count;
+    badge.classList.toggle('hidden', count === 0);
+  }
+
+  // Botão ♡ no painel
+  const panelBtn = document.getElementById('panel-fav-btn');
+  if (panelBtn) {
+    const active = isFav(panelBtn.dataset.id);
+    panelBtn.textContent = active ? '♥' : '♡';
+    panelBtn.classList.toggle('active', active);
+  }
+
+  // Botões ♡ na lista
+  document.querySelectorAll('.fav-btn').forEach(btn => {
+    if (btn.id === 'panel-fav-btn') return;
+    const active = isFav(btn.dataset.id);
+    btn.textContent = active ? '♥' : '♡';
+    btn.classList.toggle('active', active);
+  });
+
+  // Se está na view de favoritos, re-renderiza a lista
+  if (viewMode === 'favs') renderList(apts.filter(a => isFav(a.id)));
 }

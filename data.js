@@ -40,6 +40,7 @@ const APARTMENTS = [
     score: null,
     priority: "high",
     notes: "Loft com cooktop, cozinha planejada, bancada em granito e geladeira Frost Free. Ar-condicionado e varanda.",
+    whatsapp: null,
     visits: []
   },
   {
@@ -80,6 +81,7 @@ const APARTMENTS = [
     score: null,
     priority: "high",
     notes: "Kitnet com cooktop 2 bocas, depurador de ar, geladeira, mesa de estudos, painel de cabeceira, cortina, banheiro completo (box + espelho). Portaria.",
+    whatsapp: null,
     visits: []
   },
   {
@@ -113,6 +115,7 @@ const APARTMENTS = [
     score: null,
     priority: "high",
     notes: "Flat — Sala, cozinha, quarto, banheiro e área de serviço.",
+    whatsapp: null,
     visits: [
       // { date: "2025-06-01", rating: 8, comment: "Apartamento bem iluminado, porteiro simpático." }
     ]
@@ -150,6 +153,7 @@ const APARTMENTS = [
     score: null,
     priority: "high",
     notes: "Kitnet — fogão elétrico, micro-ondas, refrigerador frost free, armário embutido.",
+    whatsapp: null,
     visits: []
   },
   {
@@ -187,6 +191,7 @@ const APARTMENTS = [
     score: null,
     priority: "high",
     notes: "Kitnet nova, nunca alugada. Localização excepcional: 100 m da UTFPR. Flat completo: cozinha, quarto, banheiro e área de serviço.",
+    whatsapp: null,
     visits: []
   },
   {
@@ -229,6 +234,7 @@ const APARTMENTS = [
     score: null,
     priority: "high",
     notes: "Studio novo ao lado da UTFPR. Cozinha com armários planejados, fogão, geladeira Frost Free e bancada em granito. AC, quarto e banheiro privativos, lavanderia. Sem cama nem mobília — precisa mobiliar.",
+    whatsapp: null,
     visits: []
   },
   // Adicione mais apartamentos aqui seguindo o mesmo formato.

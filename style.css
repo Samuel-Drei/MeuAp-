@@ -80,6 +80,209 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
   flex-shrink: 0;
 }
 
+/* View-mode toggle buttons */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.view-btn {
+  background: #2a2a46;       /* #1a1a2e + 12% branco */
+  border: 1px solid #3a3a5c;
+  color: #c0c1da;            /* 8.5:1 sobre #2a2a46 — passa AAA */
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background .15s, color .15s, border-color .15s;
+  position: relative;
+  flex-shrink: 0;
+}
+.view-btn:hover  { background: #363660; color: #fff; }
+.view-btn.active { background: #3d3d6a; color: #fff; border-color: #6666aa; }
+
+.view-btn svg          { stroke: #c0c1da; }
+.view-btn:hover svg,
+.view-btn.active svg   { stroke: #fff; }
+.fav-view-btn.active svg { stroke: #ff9ab0; fill: #ff9ab0; }
+
+#fav-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  background: #b8003a;       /* escuro o suficiente: 6.2:1 com branco */
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  padding: 0 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#fav-count.hidden { display: none; }
+
+/* ── Filter bar ──────────────────────────────────────── */
+
+#filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: #fff;
+  border-bottom: 1px solid #e8e9eb;
+  flex-shrink: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+#filter-bar::-webkit-scrollbar { display: none; }
+
+#filter-price {
+  border: 1px solid #ddd;
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 0.82rem;
+  width: 100px;
+  flex-shrink: 0;
+  outline: none;
+  color: #1a1a1a;
+  transition: border-color .15s;
+}
+#filter-price:focus { border-color: var(--c-brand); }
+
+#filter-chips { display: flex; gap: 6px; flex-shrink: 0; }
+
+.f-chip {
+  border: 1px solid #ddd;
+  background: #fff;
+  color: #555;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 0.82rem;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.f-chip:hover  { border-color: #aaa; color: #222; }
+.f-chip.active { background: var(--c-brand); color: #fff; border-color: var(--c-brand); }
+
+#filter-clear {
+  border: none;
+  background: #fee;
+  color: #c00;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background .15s;
+}
+#filter-clear:hover { background: #fcc; }
+#filter-clear.hidden { display: none; }
+
+/* ── List view ───────────────────────────────────────── */
+
+#list-view {
+  flex: 1;
+  overflow-y: auto;
+  background: #f4f5f7;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+#list-view.hidden { display: none; }
+
+.apt-card {
+  display: flex;
+  align-items: stretch;
+  background: #fff;
+  cursor: pointer;
+  transition: background .12s;
+  position: relative;
+}
+.apt-card:hover { background: #f9f9fb; }
+.apt-card:active { background: #f0f1f5; }
+
+.apt-card-img {
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.apt-card-no-img {
+  width: 88px;
+  height: 88px;
+  background: #eee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.8rem;
+  flex-shrink: 0;
+}
+
+.apt-card-body {
+  flex: 1;
+  padding: 10px 12px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.apt-card-ref  { font-size: 0.67rem; font-weight: 700; color: #aaa; text-transform: uppercase; letter-spacing: .06em; }
+.apt-card-name { font-size: 0.9rem; font-weight: 700; color: #1a1a1a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apt-card-price { font-size: 0.95rem; font-weight: 800; color: var(--c-brand); }
+.apt-card-price span { font-size: 0.72rem; font-weight: 500; color: #888; }
+.apt-card-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.apt-card-chips span { font-size: 0.72rem; color: #666; }
+
+/* Favorite button (list cards + panel) */
+.fav-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1.3rem;
+  color: #ccc;
+  padding: 8px;
+  line-height: 1;
+  transition: color .15s, transform .15s;
+  flex-shrink: 0;
+}
+.fav-btn:hover  { color: #ff6b8a; transform: scale(1.15); }
+.fav-btn.active { color: #ff4466; }
+
+/* Panel fav button sits in the identity-row */
+.identity-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.panel-fav { font-size: 1.5rem; padding: 4px; margin-top: -2px; }
+
+/* Empty state */
+.list-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #aaa;
+  font-size: 0.95rem;
+  padding: 40px;
+  text-align: center;
+}
+
 /* ── Layout ─────────────────────────────────────────── */
 
 #app {
@@ -140,19 +343,17 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
   flex-shrink: 0;
 }
 
+.gallery-track {
+  display: flex;
+  height: 100%;
+  transition: transform 0.35s cubic-bezier(.25,.46,.45,.94);
+  will-change: transform;
+}
+
 .gallery img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
+  flex-shrink: 0;
   height: 100%;
   object-fit: cover;
-  opacity: 0;
-  transition: opacity .3s ease;
-  pointer-events: none;
-}
-.gallery img.active {
-  opacity: 1;
-  pointer-events: auto;
   cursor: zoom-in;
 }
 
@@ -214,7 +415,8 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
 .gal-counter {
   position: absolute;
   top: 10px;
-  right: 10px;
+  left: 50%;
+  transform: translateX(-50%);
   background: rgba(0,0,0,.5);
   color: #fff;
   font-size: 0.65rem;
@@ -277,6 +479,14 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
 .panel-section:last-child { border-bottom: none; }
 
 /* Identity */
+.apt-ref {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #999;
+  margin-bottom: 2px;
+}
 .apt-name {
   font-size: 1.25rem;
   font-weight: 800;
@@ -357,8 +567,26 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
 .badge-score-yellow { background: #fef08a; color: #713f12; }   /* yellow-300 / yellow-900 */
 .badge-score-red    { background: #fecaca; color: #7f1d1d; }
 
+/* WhatsApp CTA */
+.btn-whatsapp {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 14px;
+  background: #25D366;
+  color: #064e23;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 0;
+  transition: background .15s;
+}
+.btn-whatsapp:active { background: #1ebe5d; }
+
 /* Prox inline section */
-.prox-inline-section { background: #fff; }
+.prox-inline-section { background: #fff; padding-bottom: 24px; }
 
 #btn-prox {
   width: 100%;
@@ -855,21 +1083,23 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
   }
   .panel-close-btn {
     position: absolute;
-    right: 14px;
-    top: 8px;
-    background: #f0f1f4;
+    right: 12px;
+    top: 7px;
+    background: #1a1a2e;
     border: none;
-    border-radius: 50%;
-    width: 28px;
-    height: 28px;
-    font-size: 0.8rem;
-    color: #555;
+    border-radius: 20px;
+    padding: 0 12px;
+    height: 30px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #fff;
     cursor: pointer;
     display: flex;
     align-items: center;
-    justify-content: center;
+    gap: 5px;
+    letter-spacing: .01em;
   }
-  .panel-close-btn:active { background: #e0e1e4; }
+  .panel-close-btn:active { background: #2d2d4e; transform: scale(.97); }
 
   /* Legenda oculta no mobile */
   .map-legend { display: none; }
@@ -901,7 +1131,10 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
   /* Galeria */
   .gallery { height: 210px; }
 
-  /* Dots — área de toque maior */
+  /* Setas desnecessárias no mobile — swipe já funciona */
+  .gal-btn { display: none; }
+
+  /* Dots — área de toque maior, dot visual via ::after */
   .gal-dot {
     width: 20px;
     height: 20px;
@@ -912,6 +1145,7 @@ header h1 { font-size: 0.95rem; font-weight: 600; flex: 1; letter-spacing: .01em
     border: none;
     padding: 0;
   }
+  .gal-dot.active { background: transparent; } /* evita herdar o white 20×20 do desktop */
   .gal-dot::after {
     content: '';
     display: block;
