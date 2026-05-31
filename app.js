@@ -117,8 +117,8 @@ function addUTFPRMarker() {
 }
 
 function addUTFPRMainEntrance() {
-  const lat   = -23.18575;
-  const lng   = -50.65650;
+  const lat   = -23.186006472898605;
+  const lng   = -50.65522564470615;
   const label = 'Entrada Principal — Av. Alberto Carazzai';
   const icon  = L.divIcon({
     className: '',
